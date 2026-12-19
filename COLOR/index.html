@@ -66,10 +66,10 @@
       <summary>规则说明</summary>
       <div class="rule-body">
         • <strong>单人模式</strong>：随机生成目标颜色，用色相条 + 色板调配出尽可能接近的颜色后点「确定」<br>
-        • <strong>双人 Battle</strong>：双方共享同一目标颜色，各自独立调色，偏差更小者赢得该回合<br>
-        • <strong>操作</strong>：拖动上方色条选色相，在色板中点选饱和度（左右）与明度（上下）<br>
-        • <strong>评分</strong>：基于色彩空间距离 ΔE（越小越准），每回合随机初始色相，避免「不动就赢」<br>
-        • <strong>评价</strong>：ΔE ≤3 <span class="text-skyblue">S+</span> | ≤7.5 <span class="text-orange">S</span> | ≤12.5 <span class="text-purple">A</span> | ≤17.5 <span class="text-blue">B</span> | ≤20 <span class="text-red">C</span> | ＞20 <span class="text-gray">D</span>
+        • <strong>双人 Battle</strong>：双方共享同一目标颜色，各自独立调色，偏差更小者赢得该回合；结算时展示目标 / 玩家1 / 玩家2 三色对比<br>
+        • <strong>操作</strong>：拖动上方色条选色相，在色板中点选饱和度（左右）与明度（上下）；聚焦色条或色板后可用方向键微调（<kbd>Shift</kbd> 加速）<br>
+        • <strong>评分</strong>：采用 <strong>CIEDE2000</strong> 色差（比 ΔE76 更贴近人眼感知），并分解展示明度 / 彩度 / 色相三项偏差；每回合随机初始色相，目标色会主动远离初始色，避免「不动就赢」<br>
+        • <strong>评价</strong>：ΔE ≤1.5 <span class="text-skyblue">S+</span> | ≤3 <span class="text-orange">S</span> | ≤6 <span class="text-purple">A</span> | ≤10 <span class="text-blue">B</span> | ≤15 <span class="text-red">C</span> | ＞15 <span class="text-gray">D</span>
       </div>
     </details>
   </div>

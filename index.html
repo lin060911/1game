@@ -10,33 +10,38 @@
 </head>
 <body>
   <h1 class="title">🎲 来一把</h1>
-  <p class="subtitle">Pick one · 选一个开始</p>
+  <p class="subtitle">Pick one · 选一个开始 <span class="version-chip">V2</span></p>
 
   <div class="nav-container">
     <div class="nav-card" onclick="location.href='WATER/index.html'">
       <div class="nav-icon">💧</div>
       <div class="nav-title">水一把</div>
       <div class="nav-desc">用无刻度杯子接住目标水位</div>
+      <div class="nav-best" data-game="water"></div>
     </div>
     <div class="nav-card" onclick="location.href='ANGLE/index.html'">
       <div class="nav-icon">📐</div>
       <div class="nav-title">角一把</div>
       <div class="nav-desc">用无刻度量角器得到目标角度</div>
+      <div class="nav-best" data-game="angle"></div>
     </div>
     <div class="nav-card" onclick="location.href='COLOR/index.html'">
       <div class="nav-icon">🌈</div>
       <div class="nav-title">色一把</div>
       <div class="nav-desc">用取色器得到目标颜色</div>
+      <div class="nav-best" data-game="color"></div>
     </div>
     <div class="nav-card" onclick="location.href='SECOND/index.html'">
       <div class="nav-icon">⏱️</div>
       <div class="nav-title">秒一把</div>
       <div class="nav-desc">用默数得到目标时间</div>
-    </div>    
+      <div class="nav-best" data-game="second"></div>
+    </div>
     <div class="nav-card" onclick="location.href='LADDER/index.html'">
       <div class="nav-icon">🪜</div>
       <div class="nav-title">梯一把</div>
       <div class="nav-desc">用肉眼得到目标长度</div>
+      <div class="nav-best" data-game="ladder"></div>
     </div>
     <div class="nav-card is-off" aria-disabled="true">
       <div class="nav-icon">🗿</div>
@@ -46,5 +51,29 @@
   </div>
 
   <div class="footer">© 2026 1game · L1Nzy</div>
+
+  <script>
+    /* 读取各游戏的历史最佳成绩（与 common.js 的 store 使用同一前缀） */
+    (function () {
+      var PREFIX = '1game.v2.best.';
+      var FMT = {
+        water: function (v) { return Number(v).toFixed(1) + '%'; },
+        angle: function (v) { return Number(v).toFixed(1) + '°'; },
+        color: function (v) { return 'ΔE ' + Number(v).toFixed(1); },
+        second: function (v) { return Number(v).toFixed(3) + 's'; },
+        ladder: function (v) { return Math.round(Number(v)) + 'px'; }
+      };
+      Array.prototype.forEach.call(document.querySelectorAll('.nav-best'), function (node) {
+        var game = node.getAttribute('data-game');
+        try {
+          var raw = localStorage.getItem(PREFIX + game);
+          if (raw == null) return;
+          var v = Number(JSON.parse(raw));
+          if (!isFinite(v) || !FMT[game]) return;
+          node.textContent = '🏆 最佳 ' + FMT[game](v);
+        } catch (e) { /* 隐私模式或数据损坏时静默跳过 */ }
+      });
+    })();
+  </script>
 </body>
 </html>

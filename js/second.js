@@ -1,13 +1,15 @@
 /* =============================================================
- * ⏱️ 秒一把 —— 默数掐表，逼近目标时长
+ * ⏱️ 秒一把（V2）—— 默数掐表，逼近目标时长
+ * V2 升级：目标精确到 0.1 秒、结算区分「快了 / 慢了」、
+ *           计时中的旋转虚线环、音效与按键守卫、成绩连击追踪
  * ============================================================= */
 (function () {
   'use strict';
 
   const {
-    el, hide, show, setText, setHTML, randFloat, tip, closeModal,
+    el, hide, show, setText, setHTML, randInt, tip, closeModal,
     battleRound, soloFeedback, finalModal, bindBo, clearResult, roundText, setScores,
-    on, grade, buzz,
+    on, grade, buzz, createTracker, sfx,
   } = window.G;
 
   /* ---------------- 配置 ---------------- */
@@ -23,6 +25,8 @@
   const MAX_TARGET = 30;       // 秒
   const AUTO_STOP = 60000;     // 忘掐表时自动收表（毫秒）
 
+  const tracker = createTracker('second', { format: v => Number(v).toFixed(3) + 's' });
+
   const state = {
     mode: 'solo',
     bo: -1,
@@ -34,11 +38,12 @@
     p1Phase: 'idle', p2Phase: 'idle',
     p1Started: false, p2Started: false,
     p1Score: 0, p2Score: 0,
-    p1History: [],
+    log: [],
   };
 
   const timers = { 1: null, 2: null };
   const fmt = s => (Number.isFinite(s) ? s : 0).toFixed(3) + 's';
+  const fmtTarget = s => (Number.isFinite(s) ? s : 0).toFixed(1) + 's';
   const now = () => (window.performance && performance.now ? performance.now() : Date.now());
 
   /* ---------------- 界面切换 ---------------- */
@@ -48,6 +53,7 @@
   }
 
   function backToModeSelect() {
+    closeModal();
     show('modeSelect', 'ruleTip');
     hide('boSelect', 'gameContainer');
     resetGame();
@@ -62,6 +68,7 @@
     tip('点击「开始」准备游戏');
     show('btnStart');
     hide('btnNext');
+    sfx.tap();
   }
 
   function startBattle(bo) {
@@ -73,6 +80,7 @@
     tip('双人 Battle 已就绪！点击「开始」准备');
     show('btnStart');
     hide('btnNext');
+    sfx.tap();
   }
 
   bindBo(startBattle);
@@ -84,14 +92,15 @@
     setText('progressText', '');
     state.p1Score = 0;
     state.p2Score = 0;
-    state.p1History = [];
     state.round = 0;
+    state.log = [];
     state.p1Phase = 'idle';
     state.p2Phase = 'idle';
     state.p1Started = false;
     state.p2Started = false;
     state.p1Running = false;
     state.p2Running = false;
+    tracker.reset();
     setScores(0, 0);
     buildPlayers(count);
   }
@@ -102,7 +111,7 @@
     state.round = 0;
     state.p1Score = 0;
     state.p2Score = 0;
-    state.p1History = [];
+    state.log = [];
     state.p1Running = false;
     state.p2Running = false;
     state.p1Phase = 'idle';
@@ -140,15 +149,17 @@
     on(panel, 'pointerdown', e => {
       if (e.pointerType !== 'mouse' && e.cancelable) e.preventDefault();
       if (e.button != null && e.button !== 0) return;
+      if (state.mode === 'solo' && p !== 1) return;
       onPlayerAction(p, 'tap');
     });
     if (!('PointerEvent' in window)) {
       on(panel, 'touchstart', e => { e.preventDefault(); onPlayerAction(p, 'tap'); }, { passive: false });
       on(panel, 'mousedown', e => { if (e.button === 0) onPlayerAction(p, 'tap'); });
     }
+    // 回车可直接触发；空格 / F / J 交给全局键盘监听，避免一次按键触发两次
     const dot = el('dot_p' + p);
     if (dot) on(dot, 'keydown', e => {
-      if (e.key !== 'Enter' && e.key !== ' ') return;
+      if (e.key !== 'Enter') return;
       e.preventDefault();
       onPlayerAction(p, 'key');
     });
@@ -215,13 +226,15 @@
     else {
       bumpPanel(p);
       if (via === 'tap') tip('本回合已结束，点击「下一回合」继续');
+      return;
     }
     buzz(8);
   }
 
   function firstPress() {
     state.round++;
-    state.targetSec = randFloat(MIN_TARGET, MAX_TARGET);
+    // 目标精确到 0.1 秒：更「像人话」的目标，也避免出现 17.384s 这类无意义精度
+    state.targetSec = randInt(MIN_TARGET * 10, MAX_TARGET * 10) / 10;
     state.p1Elapsed = 0;
     state.p2Elapsed = 0;
     state.p1Phase = 'target';
@@ -230,9 +243,11 @@
     state.p2Started = false;
     state.p1Running = false;
     state.p2Running = false;
+    clearTimer(1);
+    clearTimer(2);
 
     show('targetLabel', 'targetDisplay', 'playersArea');
-    setText('targetDisplay', fmt(state.targetSec));
+    setText('targetDisplay', fmtTarget(state.targetSec));
     hide('btnStart', 'btnNext');
     clearResult();
     renderAll();
@@ -246,6 +261,7 @@
       setText('roundInfo', roundText(state.round, state.bo));
       setText('progressText', '');
     }
+    sfx.press();
   }
 
   function beginCount(p) {
@@ -254,11 +270,13 @@
     if (p === 1) { state.p1Running = true; state.p1Start = now(); state.p1Started = true; }
     else { state.p2Running = true; state.p2Start = now(); state.p2Started = true; }
 
+    sfx.tick();
+
     clearTimer(p);
     timers[p] = setTimeout(() => {          // 防呆：忘记掐表
       if (getPhase(p) === 'running') {
         tip(`⏱️ 玩家${p} 超时，已自动掐表`);
-        stopWatch(p);
+        stopWatch(p, true);
       }
     }, AUTO_STOP);
 
@@ -267,7 +285,7 @@
       : '⏱️ 计时中！各自默数，按自己的键或点击自己的圆点掐表');
   }
 
-  function stopWatch(p) {
+  function stopWatch(p, auto) {
     if (getPhase(p) !== 'running') return;
     if (p === 1 && !state.p1Running) return;
     if (p === 2 && !state.p2Running) return;
@@ -277,16 +295,17 @@
     else { state.p2Running = false; state.p2Elapsed = (now() - state.p2Start) / 1000; }
 
     setPhase(p, 'stopped');
+    if (!auto) sfx.lock();
 
     if (state.mode === 'solo') {
-      setTimeout(confirmResult, 90);
+      setTimeout(confirmResult, 70);
     } else {
       const other = p === 1 ? 2 : 1;
       if (!state['p' + other + 'Started']) tip(`⏱️ 玩家${p} 已掐表，等待玩家${other} 开始…`);
       else if (state['p' + other + 'Running']) tip(`⏱️ 玩家${p} 已掐表，等待玩家${other} 掐表…`);
 
       if (state.p1Started && !state.p1Running && state.p2Started && !state.p2Running) {
-        setTimeout(confirmResult, 130);
+        setTimeout(confirmResult, 110);
       }
     }
   }
@@ -310,38 +329,58 @@
 
   function nextRound() {
     if (state.mode === 'battle' && state.round >= state.maxRounds) { showBattleFinal(); return; }
+    clearTimer(1);
+    clearTimer(2);
     hide('targetLabel', 'targetDisplay');
     clearResult();
     hide('btnNext');
     show('btnStart');
     state.p1Started = false;
     state.p2Started = false;
+    state.p1Running = false;
+    state.p2Running = false;
     setPhase(1, 'idle');
     setPhase(2, 'idle');
     tip('点击「开始」进入下一回合');
   }
 
   function handleSoloResult(err) {
-    state.p1History.push(err);
     const g = grade(GRADE, err);
-    soloFeedback(fmt(state.p1Elapsed) + ` <span class="text-gray">/ 目标 ${fmt(state.targetSec)}</span>`,
-      err.toFixed(3) + 's', g);
+    tracker.push(err, err <= 0.3);
+    const signed = state.p1Elapsed - state.targetSec;
+    const dir = Math.abs(signed) < 0.0005
+      ? '<span class="text-yellow">⚡ 分毫不差！</span>'
+      : signed > 0
+        ? `慢了 <b class="text-red">${signed.toFixed(3)}s</b>`
+        : `快了 <b class="text-skyblue">${(-signed).toFixed(3)}s</b>`;
+    const extra = `<div class="de-breakdown"><span>${dir}</span></div>` + tracker.summary();
+    soloFeedback(fmt(state.p1Elapsed) + ` <span class="text-gray">/ 目标 ${fmtTarget(state.targetSec)}</span>`,
+      err.toFixed(3) + 's', g, extra);
     show('btnNext');
     tip('点击「下一回合」继续挑战，或返回菜单结束');
+    sfx.grade(g.label);
   }
 
   function handleBattleResult(e1, e2) {
     let winner = 0;
     if (e1 < e2) { winner = 1; state.p1Score++; }
     else if (e2 < e1) { winner = 2; state.p2Score++; }
+    state.log.push(winner);
     setScores(state.p1Score, state.p2Score);
 
+    const describe = (elapsed, err) => {
+      const signed = elapsed - state.targetSec;
+      const tag = Math.abs(signed) < 0.0005 ? '恰好' : signed > 0 ? '慢' : '快';
+      return `${fmt(elapsed)}<span class="text-gray">（误差 ${err.toFixed(3)}s · ${tag}）</span>`;
+    };
+
     battleRound({
-      p1: { text: `${fmt(state.p1Elapsed)}<span class="text-gray">（误差 ${e1.toFixed(3)}s）</span>`, color: diffClass(e1) },
-      p2: { text: `${fmt(state.p2Elapsed)}<span class="text-gray">（误差 ${e2.toFixed(3)}s）</span>`, color: diffClass(e2) },
+      p1: { text: describe(state.p1Elapsed, e1), color: diffClass(e1) },
+      p2: { text: describe(state.p2Elapsed, e2), color: diffClass(e2) },
       winner,
       s1: state.p1Score,
       s2: state.p2Score,
+      note: `🎯 目标时长 ${fmtTarget(state.targetSec)}`,
     });
 
     if (state.round >= state.maxRounds) {
@@ -351,12 +390,13 @@
       show('btnNext');
     }
     tip('点击「下一回合」继续比赛！');
+    if (winner) sfx.win(); else sfx.tap();
   }
 
   function diffClass(e) { return e <= 0.3 ? 'text-green' : e <= 1 ? 'text-yellow' : 'text-red'; }
 
   function showBattleFinal() {
-    finalModal(state.p1Score, state.p2Score, 'backToModeSelect();closeModal();');
+    finalModal(state.p1Score, state.p2Score, 'backToModeSelect()', state.log);
     hide('btnNext');
     show('btnStart');
   }
@@ -364,6 +404,12 @@
   /* ---------------- 键盘 ---------------- */
   on(document, 'keydown', e => {
     if (e.repeat) return;
+    // 弹窗打开、或不在游戏界面时不响应，避免误触
+    const overlay = el('modalOverlay');
+    if (overlay && !overlay.classList.contains('hidden')) return;
+    const box = el('gameContainer');
+    if (!box || box.classList.contains('hidden')) return;
+
     let player = null;
     if (state.mode === 'solo') {
       if (e.code === 'Space') { e.preventDefault(); player = 1; }

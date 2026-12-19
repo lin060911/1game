@@ -31,7 +31,7 @@
 
     <div id="gameContainer" class="game-container hidden">
       <div id="targetLabel" class="target-label hidden">⏱️ 目标时长</div>
-      <div id="targetDisplay" class="target-display hidden">--.--s</div>
+      <div id="targetDisplay" class="target-display hidden">--.-s</div>
       <div id="roundInfo" class="round-info hidden"></div>
 
       <div id="scoreBoard" class="score-board hidden">
@@ -64,9 +64,10 @@
       <summary>规则说明</summary>
       <div class="rule-body">
         • <strong>操作流程</strong>：点「开始」显示目标时间 → 按键<strong>开始计时</strong> → 再次按键<strong>掐表</strong><br>
-        • <strong>单人模式</strong>：用 <kbd>空格</kbd> 或点击圆点完成「开始 / 掐表」两步<br>
-        • <strong>双人 Battle</strong>：玩家1 按 <kbd>F</kbd>、玩家2 按 <kbd>J</kbd>（或各自点自己的圆点），各自独立计时，误差更小者赢<br>
-        • <strong>防呆</strong>：忘记掐表会在 60 秒后自动收表<br>
+        • <strong>单人模式</strong>：用 <kbd>空格</kbd> 或点击圆点完成「开始 / 掐表」两步；结算会告诉你快了还是慢了多少<br>
+        • <strong>双人 Battle</strong>：玩家1 按 <kbd>F</kbd>、玩家2 按 <kbd>J</kbd>（或各自点自己的圆点），各自独立计时，误差更小者赢；赛末可看回合走势<br>
+        • <strong>目标精度</strong>：目标时长精确到 0.1 秒（1.0 ~ 30.0s），你的实际成绩精确到 0.001 秒<br>
+        • <strong>防呆</strong>：忘记掐表会在 60 秒后自动收表；计时中切到后台不会暂停<br>
         • <strong>评价</strong>：误差 ≤0.1s <span class="text-skyblue">S+</span> | ≤0.3s <span class="text-orange">S</span> | ≤0.5s <span class="text-purple">A</span> | ≤1s <span class="text-blue">B</span> | ≤2s <span class="text-red">C</span> | ＞2s <span class="text-gray">D</span>
       </div>
     </details>
