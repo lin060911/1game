@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="声一把 —— 只听振频：把被变速变调的音频调回原音">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='52' font-size='52'%3E%F0%9F%8E%A7%3C/text%3E%3C/svg%3E">
+  <title>声一把 · 来一把</title>
+  <link rel="stylesheet" href="../css/base.css">
+  <link rel="stylesheet" href="../css/common-games.css">
+  <link rel="stylesheet" href="../css/games/sound.css">
+</head>
+<body>
+  <div class="title">🎧 声一把</div>
+  <div class="subtitle">Sound Master</div>
+  <a class="home-link" href="../index.html">← 返回首页</a>
+
+  <div class="test-area">
+    <div id="modeSelect" class="mode-select">
+      <button class="btn btn-primary" onclick="startSolo()">🎯 单人模式</button>
+      <button class="btn btn-danger" onclick="showBoSelect()">⚔️ 双人 Battle</button>
+    </div>
+
+    <div id="boSelect" class="bo-select hidden">
+      <span class="bo-label">选择赛制</span>
+      <button class="bo-btn" data-bo="1">BO1</button>
+      <button class="bo-btn" data-bo="3">BO3</button>
+      <button class="bo-btn" data-bo="5">BO5</button>
+      <button class="bo-btn" data-bo="7">BO7</button>
+      <button class="bo-btn active" data-bo="-1">♾️ 无限</button>
+      <button class="btn btn-ghost" onclick="backToModeSelect()">← 返回</button>
+    </div>
+
+    <div id="gameContainer" class="game-container hidden">
+      <div id="roundInfo" class="round-info hidden"></div>
+
+      <div id="scoreBoard" class="score-board hidden">
+        <div class="score-item">
+          <div class="score-name p1-color">玩家1</div>
+          <div class="score-value p1-score" id="p1Score">0</div>
+        </div>
+        <div class="score-divider">:</div>
+        <div class="score-item">
+          <div class="score-name p2-color">玩家2</div>
+          <div class="score-value p2-score" id="p2Score">0</div>
+        </div>
+      </div>
+
+      <div id="flowTip" class="flow-tip">点击开始按钮进入游戏</div>
+
+      <div id="soundStage" class="sound-stage hidden">
+        <!-- 两个监听通道：题目原音（限次） / 调音台（无限） -->
+        <div class="sound-channels">
+          <button id="btnOriginal" class="chan-btn chan-orig" type="button" aria-label="播放题目原音">
+            <span class="chan-icon" aria-hidden="true">🎧</span>
+            <span class="chan-text"><b>题目原音</b><em id="listenLeft">剩 3 次机会</em></span>
+            <span class="chan-pips" id="listenPips" aria-hidden="true"><i></i><i></i><i></i></span>
+          </button>
+          <button id="btnMonitor" class="chan-btn chan-cons is-on" type="button" aria-label="开关调音台监听" aria-pressed="true">
+            <span class="chan-icon" aria-hidden="true">🎚️</span>
+            <span class="chan-text"><b>调音台监听</b><em id="monitorText">监听中</em></span>
+            <span class="chan-led" id="monitorLed" aria-hidden="true"></span>
+          </button>
+        </div>
+
+        <!-- 示波器：只显示调音台（你的调制）波形；播放原音时不显示波形；锁定后展示正弦对比 -->
+        <div class="scope-wrap">
+          <canvas id="scopeCanvas" class="scope-canvas" aria-hidden="true"></canvas>
+          <div class="scope-now" id="scopeNow">静音</div>
+          <div class="scope-legend hidden" id="scopeLegend"></div>
+        </div>
+
+        <!-- 振频面板：单人有 1 张，双人各自 1 张（轮流调） -->
+        <div id="playersArea" class="sound-players"></div>
+      </div>
+
+      <div id="feedbackText" class="feedback-text"></div>
+      <div id="progressText" class="progress"></div>
+
+      <div class="action-bar">
+        <button id="btnStart" class="btn btn-success" onclick="startRound()">▶ 开始</button>
+        <button id="btnConfirm" class="btn btn-primary hidden" onclick="lockIn()">✓ 锁定</button>
+        <button id="btnNext" class="btn btn-warning hidden" onclick="nextRound()">▶ 下一回合</button>
+        <button id="btnBack" class="btn btn-ghost" onclick="backToModeSelect()">← 返回菜单</button>
+      </div>
+
+      <div id="resultContainer" class="result-container hidden"></div>
+    </div>
+
+    <details id="ruleTip" class="rule-card">
+      <summary>规则说明</summary>
+      <div class="rule-body">
+        • <strong>请打开声音</strong>（右上角 🔊，开始回合会自动开启）。安静环境 + 耳机 / 外放效果最佳<br>
+        • <strong>题目</strong>：每回合由算法现场合成一段约 6 秒的原创小曲作为「题目原音」，可以听 <strong>3 次</strong>；调音台里是同一段音乐被整体变速变调（振频偏移）后的版本，循环监听，播完原音自动切回<br>
+        • <strong>操作</strong>：<kbd>◀</kbd> <kbd>▶</kbd> 调振频，范围 ±4 半音；<strong>单人每档 0.1 半音（±40 档，更难）</strong>，双人每档 0.2 半音（±20 档）；长按连续调节；键盘 <kbd>←</kbd> <kbd>→</kbd>（按住 <kbd>Shift</kbd> 一次两档）<br>
+        • <strong>示波器</strong>：播放原音时不显示波形；监听时只显示调音台当前波形。锁定后叠加两条正弦：<span class="text-yellow">金色为原音示意</span>、<span class="text-blue">蓝色为你调制后的结果</span>，波峰疏密差就是振频差<br>
+        • <strong>成绩</strong>：振频误差（半音），锁定后揭晓题目真实偏移。评价：完全命中 <span class="text-skyblue">S+</span> | ≤0.2 <span class="text-orange">S</span> | ≤0.6 <span class="text-purple">A</span> | ≤1.0 <span class="text-blue">B</span> | ≤2.0 <span class="text-red">C</span> | ＞2.0 <span class="text-gray">D</span>（完全不动 ≥1.2 半音）<br>
+        • <strong>双人 Battle</strong>：同一段原音，两人轮流调各自的振频（各自面对不同的隐藏偏移，各 3 次原音机会）：玩家1 先调并锁定，再换玩家2；都锁定后误差更小者胜，同错为平<br>
+        • <strong>小技巧</strong>：先听原音抓住旋律「偏高还是偏低」，大幅调个方向，再用原音做 A/B 微调
+      </div>
+    </details>
+  </div>
+
+  <div id="modalOverlay" class="modal-overlay hidden">
+    <div class="modal-box">
+      <div id="modalTitle" class="modal-title"></div>
+      <div id="modalBody" class="modal-body"></div>
+      <button class="btn btn-primary" onclick="closeModal()">了解</button>
+    </div>
+  </div>
+
+  <script src="../js/core.js"></script>
+  <script src="../js/manifest.js"></script>
+  <script src="../js/audio.js"></script>
+  <script src="../js/ui.js"></script>
+  <script src="../js/input.js"></script>
+  <script src="../js/games/sound.js"></script>
+  <script src="../js/boot.js"></script>
+</body>
+</html>

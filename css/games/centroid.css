@@ -1,0 +1,83 @@
+/* =============================================================
+ * 📍 重一把：困难开关、画布舞台（画布图例在 common-games.css）
+ * ============================================================= */
+.hard-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 14px;
+  width: 100%;
+  margin-bottom: 10px;
+}
+.hard-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .04);
+  cursor: pointer;
+  user-select: none;
+  transition: border-color .18s, background .18s, box-shadow .18s;
+}
+.hard-toggle:hover { border-color: var(--border-medium); background: rgba(255, 255, 255, .07); }
+.hard-toggle input { position: absolute; opacity: 0; width: 0; height: 0; }
+.hard-toggle-box {
+  width: 16px; height: 16px;
+  border-radius: 5px;
+  border: 1.5px solid var(--border-medium);
+  display: inline-flex; align-items: center; justify-content: center;
+  transition: background .18s, border-color .18s;
+}
+.hard-toggle input:checked + .hard-toggle-box {
+  background: linear-gradient(135deg, #cf6bff, #ffab4d);
+  border-color: transparent;
+}
+.hard-toggle input:checked + .hard-toggle-box::after {
+  content: '✓'; color: #141821; font-size: 12px; font-weight: 800; line-height: 1;
+}
+.hard-toggle input:focus-visible + .hard-toggle-box {
+  outline: 2px solid var(--color-accent); outline-offset: 2px;
+}
+.hard-toggle:has(input:checked) {
+  border-color: rgba(207, 107, 255, .55);
+  background: rgba(207, 107, 255, .12);
+  box-shadow: 0 0 18px rgba(207, 107, 255, .18);
+}
+.hard-toggle-text { font-size: 13px; font-weight: 700; color: #e8eef8; }
+.hard-toggle-sub { font-size: 11px; color: var(--color-neutral); }
+.shape-meta {
+  font-size: 12px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(91, 156, 255, .1);
+  border: 1px solid rgba(91, 156, 255, .28);
+  color: #8fd5ff;
+  font-family: var(--font-mono);
+}
+.shape-meta.is-hard {
+  background: rgba(207, 107, 255, .12);
+  border-color: rgba(207, 107, 255, .4);
+  color: #e2a6ff;
+}
+.centroid-stage { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.centroid-stage canvas {
+  display: block;
+  border-radius: var(--radius-md);
+  cursor: crosshair;
+  touch-action: none;
+  max-width: 100%;
+  height: auto;
+  box-shadow: var(--shadow-card);
+}
+.centroid-stage canvas:active { cursor: grabbing; }
+.centroid-stage canvas:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+
+@media (max-width: 640px) {
+  .hard-toggle { padding: 7px 11px; gap: 6px; }
+  .hard-toggle-sub { font-size: 10px; }
+  .shape-meta { font-size: 11px; }
+}

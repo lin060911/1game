@@ -1,0 +1,21 @@
+/* 角一把：量角器与双人盘组 */
+
+.protractor-area {
+  display: flex;
+  gap: 36px;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin: 14px 0;
+}
+.protractor-wrapper { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.protractor-wrapper canvas { border-radius: 50%; cursor: grab; }
+.protractor-wrapper canvas:active { cursor: grabbing; }
+.protractor-wrapper canvas:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+.protractor-name { font-size: 14px; font-weight: 700; letter-spacing: 1px; color: #d3dceb; }
+.protractor-name.p1 { color: var(--p1); }
+.protractor-name.p2 { color: var(--p2); }
+
+@media (max-width: 640px) {
+  .protractor-area { gap: 16px; }
+}

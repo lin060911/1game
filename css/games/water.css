@@ -1,0 +1,18 @@
+/* 水一把：杯子与双人杯组 */
+
+.cups-area {
+  display: flex;
+  gap: 46px;
+  align-items: flex-end;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin: 14px 0;
+}
+.cup-wrapper { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.cup-name { font-size: 14px; font-weight: 700; letter-spacing: 1px; color: #d3dceb; }
+.cup-name.p1 { color: var(--p1); }
+.cup-name.p2 { color: var(--p2); }
+
+@media (max-width: 640px) {
+  .cups-area { gap: 16px; }
+}

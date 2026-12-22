@@ -1,0 +1,56 @@
+/* 色一把：CIELAB 色环与明度条取色器 */
+
+.color-preview { width: 104px; height: 104px; transition: background-color .04s linear; }
+
+.picker-wrap { display: flex; flex-direction: column; align-items: center; gap: 12px; width: 240px; max-width: 100%; }
+.wheel-wrap { position: relative; width: 220px; max-width: 100%; touch-action: none; }
+.color-wheel {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  cursor: crosshair;
+  touch-action: none;
+  filter: drop-shadow(0 6px 16px rgba(0, 0, 0, .45));
+}
+.wheel-thumb {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1.5px rgba(0, 0, 0, .6), 0 0 10px rgba(0, 0, 0, .55);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.light-bar {
+  position: relative;
+  width: 100%;
+  height: 16px;
+  border-radius: 8px;
+  cursor: pointer;
+  touch-action: none;
+  border: 1px solid rgba(255, 255, 255, .2);
+  background: linear-gradient(to right, #000, #fff);
+}
+.light-thumb {
+  position: absolute;
+  top: -4px;
+  width: 10px;
+  height: 24px;
+  border-radius: 5px;
+  border: 2px solid #fff;
+  background: rgba(255, 255, 255, .35);
+  box-shadow: 0 0 6px rgba(0, 0, 0, .5);
+  transform: translateX(-5px);
+  pointer-events: none;
+}
+.color-wheel:focus-visible,
+.light-bar:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 4px; }
+.hue-label { font-size: 12px; font-family: var(--font-mono); color: var(--color-neutral); }
+
+@media (max-width: 640px) {
+  .picker-wrap { width: 100%; }
+}

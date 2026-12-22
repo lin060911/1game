@@ -3,10 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="来一把 —— 五个极简小游戏：水一把、角一把、色一把、秒一把、梯一把">
-  <link rel="icon" type="image/png" sizes="32x32" href="img/1.png">
+  <meta name="description" content="来一把 —— 八个极简小游戏：水一把、角一把、色一把、秒一把、梯一把、声一把、重一把、分一把">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='52' font-size='52'%3E%F0%9F%8E%B2%3C/text%3E%3C/svg%3E">
   <title>来一把 · 1game</title>
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/home.css">
 </head>
 <body>
   <header class="page-head">
@@ -16,106 +17,18 @@
   </header>
 
   <div class="home-summary">
-    <span class="summary-pill">已收录最佳成绩 <b id="bestCount">0</b> / 5 项</span>
+    <span class="summary-pill">已收录最佳成绩 <b id="bestCount">0</b> / 8 项</span>
   </div>
 
-  <div class="nav-container">
-    <a class="nav-card" href="WATER/index.html">
-      <div class="nav-icon">💧</div>
-      <div class="nav-title">水一把</div>
-      <div class="nav-desc">用无刻度杯子接住目标水位</div>
-      <div class="nav-best is-empty" data-game="water">尚未挑战</div>
-    </a>
-    <a class="nav-card" href="ANGLE/index.html">
-      <div class="nav-icon">📐</div>
-      <div class="nav-title">角一把</div>
-      <div class="nav-desc">用无刻度量角器得到目标角度</div>
-      <div class="nav-best is-empty" data-game="angle">尚未挑战</div>
-    </a>
-    <a class="nav-card" href="COLOR/index.html">
-      <div class="nav-icon">🌈</div>
-      <div class="nav-title">色一把</div>
-      <div class="nav-desc">用色环调出目标颜色</div>
-      <div class="nav-best is-empty" data-game="color">尚未挑战</div>
-    </a>
-    <a class="nav-card" href="SECOND/index.html">
-      <div class="nav-icon">⏱️</div>
-      <div class="nav-title">秒一把</div>
-      <div class="nav-desc">用默数得到目标时间</div>
-      <div class="nav-best is-empty" data-game="second">尚未挑战</div>
-    </a>
-    <a class="nav-card" href="LADDER/index.html">
-      <div class="nav-icon">🪜</div>
-      <div class="nav-title">梯一把</div>
-      <div class="nav-desc">用肉眼得到目标长度</div>
-      <div class="nav-best is-empty" data-game="ladder">尚未挑战</div>
-    </a>
-    <div class="nav-card is-off" aria-disabled="true">
-      <div class="nav-icon">🗿</div>
-      <div class="nav-title">敬请期待</div>
-      <div class="nav-desc">更多内容开发中</div>
-      <div class="nav-best is-empty">COMING SOON</div>
-    </div>
-  </div>
+  <!-- 卡片由 js/manifest.js 的 GAMES 注册表渲染，最佳成绩同样来自该清单 -->
+  <div class="nav-container" id="navContainer"></div>
 
   <div class="footer">
     © 2026 1game · L1Nzy
     <button class="link-btn" id="clearBtn" type="button">清空本机记录</button>
   </div>
 
-  <script>
-    /* 读取各游戏的历史最佳成绩（与 common.js 的 store 使用同一前缀） */
-    (function () {
-      var PREFIX = '1game.v2.best.';
-      var GAMES = ['water', 'angle', 'color', 'second', 'ladder'];
-      var FMT = {
-        water: function (v) { return Number(v).toFixed(1) + '%'; },
-        angle: function (v) { return Number(v).toFixed(1) + '°'; },
-        color: function (v) { return 'ΔE ' + Number(v).toFixed(1); },
-        second: function (v) { return Number(v).toFixed(3) + 's'; },
-        ladder: function (v) { return Math.round(Number(v)) + 'px'; }
-      };
-
-      function renderBests() {
-        var count = 0;
-        GAMES.forEach(function (game) {
-          var node = document.querySelector('.nav-best[data-game="' + game + '"]');
-          if (!node) return;
-          var text = '';
-          try {
-            var raw = localStorage.getItem(PREFIX + game);
-            if (raw != null) {
-              var v = Number(JSON.parse(raw));
-              if (isFinite(v) && FMT[game]) text = '最佳 ' + FMT[game](v);
-            }
-          } catch (e) { /* 隐私模式或数据损坏时静默跳过 */ }
-          if (text) {
-            node.textContent = text;
-            node.classList.remove('is-empty');
-            count++;
-          } else {
-            node.textContent = '尚未挑战';
-            node.classList.add('is-empty');
-          }
-        });
-        var c = document.getElementById('bestCount');
-        if (c) c.textContent = count;
-      }
-
-      var clearBtn = document.getElementById('clearBtn');
-      clearBtn.addEventListener('click', function () {
-        if (!confirm('确定要清空保存在本机的所有最佳成绩吗？')) return;
-        try {
-          GAMES.forEach(function (game) { localStorage.removeItem(PREFIX + game); });
-        } catch (e) { /* ignore */ }
-        renderBests();
-        clearBtn.textContent = '已清空 ✓';
-        clearTimeout(clearBtn.__t);
-        clearBtn.__t = setTimeout(function () { clearBtn.textContent = '清空本机记录'; }, 1600);
-      });
-
-      renderBests();
-    })();
-  </script>
+  <script src="js/core.js"></script>
+  <script src="js/manifest.js"></script>
 </body>
 </html>

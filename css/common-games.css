@@ -1,0 +1,87 @@
+/* =============================================================
+ * 来一把 1game · 多游戏共享组件（common-games）
+ * 画布基础 / 文字色 / 操作栏 / 玩家面板 / 画布图例
+ * 在 base.css 之后、各游戏样式之前加载
+ * ============================================================= */
+
+/* ---------------- 画布 / 面板通用 ---------------- */
+canvas {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, .02);
+  border: 1px solid var(--border-subtle);
+}
+
+.canvas-container { position: relative; }
+
+.hold-hint,
+.ladder-hint { margin-top: 8px; font-size: 12px; color: var(--color-neutral); text-align: center; opacity: .7; }
+
+/* ---------------- 文字色 ---------------- */
+.text-green { color: var(--color-success); }
+.text-red { color: var(--color-error); }
+.text-yellow { color: var(--color-warning); }
+.text-gray { color: #8b94a3; }
+.text-blue { color: var(--color-accent); }
+.text-purple { color: #cf6bff; }
+.text-skyblue { color: #8fd5ff; }
+.text-orange { color: #ffab4d; }
+
+.hidden { display: none !important; }
+
+/* ---------------- 通用操作栏 ---------------- */
+.action-bar {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 8px;
+}
+
+/* ---------------- 玩家面板（色一把 / 秒一把共用） ---------------- */
+.players-area {
+  display: flex;
+  gap: 36px;
+  align-items: flex-start;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin: 14px 0;
+}
+.player-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 18px;
+  min-width: 264px;
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.player-name { font-size: 14px; font-weight: 700; letter-spacing: 1px; color: #d3dceb; }
+.player-name.p1 { color: var(--p1); }
+.player-name.p2 { color: var(--p2); }
+
+/* ---------------- 画布图例（重一把 / 分一把共用） ---------------- */
+.centroid-legend {
+  display: flex; flex-wrap: wrap; justify-content: center;
+  gap: 8px 18px; font-size: 12px; color: var(--color-neutral);
+}
+.centroid-legend .lg { display: inline-flex; align-items: center; gap: 6px; }
+.centroid-legend .lg i {
+  width: 10px; height: 10px; border-radius: 50%;
+  display: inline-block; box-shadow: 0 0 6px currentColor;
+}
+
+/* ---------------- 响应式 ---------------- */
+@media (max-width: 640px) {
+  .players-area { gap: 16px; }
+  .player-panel { min-width: 0; width: 100%; padding: 14px; }
+}

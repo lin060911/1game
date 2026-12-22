@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="重一把 —— 目测均匀密度多边形（可中空）的重心">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='52' font-size='52'%3E%F0%9F%93%8D%3C/text%3E%3C/svg%3E">
+  <title>重一把 · 来一把</title>
+  <link rel="stylesheet" href="../css/base.css">
+  <link rel="stylesheet" href="../css/common-games.css">
+  <link rel="stylesheet" href="../css/games/centroid.css">
+</head>
+<body>
+  <div class="title">📍 重一把</div>
+  <div class="subtitle">Centroid Master</div>
+  <a class="home-link" href="../index.html">← 返回首页</a>
+
+  <div class="test-area">
+    <div id="modeSelect" class="mode-select">
+      <button class="btn btn-primary" onclick="startSolo()">🎯 单人模式</button>
+      <button class="btn btn-danger" onclick="showBoSelect()">⚔️ 双人 Battle</button>
+    </div>
+
+    <div id="boSelect" class="bo-select hidden">
+      <span class="bo-label">选择赛制</span>
+      <button class="bo-btn" data-bo="1">BO1</button>
+      <button class="bo-btn" data-bo="3">BO3</button>
+      <button class="bo-btn" data-bo="5">BO5</button>
+      <button class="bo-btn" data-bo="7">BO7</button>
+      <button class="bo-btn active" data-bo="-1">♾️ 无限</button>
+      <button class="btn btn-ghost" onclick="backToModeSelect()">← 返回</button>
+    </div>
+
+    <div id="gameContainer" class="game-container hidden">
+      <div id="roundInfo" class="round-info hidden"></div>
+
+      <div id="scoreBoard" class="score-board hidden">
+        <div class="score-item">
+          <div class="score-name p1-color">玩家1</div>
+          <div class="score-value p1-score" id="p1Score">0</div>
+        </div>
+        <div class="score-divider">:</div>
+        <div class="score-item">
+          <div class="score-name p2-color">玩家2</div>
+          <div class="score-value p2-score" id="p2Score">0</div>
+        </div>
+      </div>
+
+      <div id="hardBar" class="hard-bar hidden">
+        <label class="hard-toggle" for="hardCheck">
+          <input type="checkbox" id="hardCheck" onchange="onHardToggle()">
+          <span class="hard-toggle-box" aria-hidden="true"></span>
+          <span class="hard-toggle-text">🔥 困难模式</span>
+          <span class="hard-toggle-sub">更多边数 · 可能中空</span>
+        </label>
+        <span id="shapeMeta" class="shape-meta">普通模式 · 待生成</span>
+      </div>
+
+      <div id="flowTip" class="flow-tip">点击开始按钮进入游戏</div>
+
+      <div id="stageWrap" class="centroid-stage hidden">
+        <div class="canvas-container">
+          <canvas id="centroidCanvas" tabindex="0" role="application"
+                  aria-label="多边形重心猜测区：点击或拖动落点，方向键微调，回车锁定"></canvas>
+        </div>
+        <div id="canvasLegend" class="centroid-legend"></div>
+      </div>
+
+      <div id="feedbackText" class="feedback-text"></div>
+      <div id="progressText" class="progress"></div>
+
+      <div class="action-bar">
+        <button id="btnStart" class="btn btn-success" onclick="startRound()">▶ 开始</button>
+        <button id="btnConfirm" class="btn btn-primary hidden" onclick="confirmGuess()">✓ 确定</button>
+        <button id="btnNext" class="btn btn-warning hidden" onclick="nextRound()">▶ 下一回合</button>
+        <button id="btnBack" class="btn btn-ghost" onclick="backToModeSelect()">← 返回菜单</button>
+      </div>
+
+      <div id="resultContainer" class="result-container hidden"></div>
+    </div>
+
+    <details id="ruleTip" class="rule-card">
+      <summary>规则说明</summary>
+      <div class="rule-body">
+        • <strong>题目</strong>：随机生成一个实心、密度均匀的理想多边形（带点阵暗示材质均匀），由鞋带公式精确算出重心。请只用眼睛目测，在图上点选你猜测的重心<br>
+        • <strong>操作</strong>：点击 / 拖动落点可自由微调；聚焦画布后可用 <kbd>←</kbd> <kbd>↑</kbd> <kbd>→</kbd> <kbd>↓</kbd> 微调（按住 <kbd>Shift</kbd> 一次 10px），按 <kbd>Enter</kbd> 锁定<br>
+        • <strong>成绩</strong>：落点与真实重心的直线距离即为误差（像素），越小越好。锁定后金色小点显影真实重心，彩色虚线标出误差；另用<strong>悬挂法</strong>提示重心：在两条最明显的边中点标出 <span class="text-yellow">📌 悬挂点</span>，画出把薄片挂在此处自由下垂时的铅垂线——两条铅垂线的交点即真实重心（只作直观示意，不是中线或对称轴）<br>
+        • <strong>单人困难模式</strong>：勾选后边数由 5~8 增至 <strong>10~16</strong>，且图形<strong>可能中空</strong>（至少 3 条边、完全位于图形内部的空心孔洞）；切换难度会立即换一张新图<br>
+        • <strong>双人 Battle</strong>：两人<strong>共享同一张图</strong>，玩家1 先落点并锁定，再交给玩家2 在同一张图上落点；双方都锁定后同时显影各自落点与真实重心，误差更小者胜<br>
+        • <strong>评价</strong>：≤4px <span class="text-skyblue">S+</span> | ≤10px <span class="text-orange">S</span> | ≤18px <span class="text-purple">A</span> | ≤30px <span class="text-blue">B</span> | ≤50px <span class="text-red">C</span> | ＞50px <span class="text-gray">D</span>
+      </div>
+    </details>
+  </div>
+
+  <div id="modalOverlay" class="modal-overlay hidden">
+    <div class="modal-box">
+      <div id="modalTitle" class="modal-title"></div>
+      <div id="modalBody" class="modal-body"></div>
+      <button class="btn btn-primary" onclick="closeModal()">了解</button>
+    </div>
+  </div>
+
+  <script src="../js/core.js"></script>
+  <script src="../js/manifest.js"></script>
+  <script src="../js/audio.js"></script>
+  <script src="../js/ui.js"></script>
+  <script src="../js/input.js"></script>
+  <script src="../js/geometry.js"></script>
+  <script src="../js/games/centroid.js"></script>
+  <script src="../js/boot.js"></script>
+</body>
+</html>

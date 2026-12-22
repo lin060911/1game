@@ -1,0 +1,371 @@
+/* =============================================================
+ * 🎧 声一把：调频台（通道按钮 / 示波器 / 振频推子）
+ * ============================================================= */
+.sound-stage {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  margin: 12px 0 4px;
+}
+.sound-stage.is-locked .chan-btn { pointer-events: none; opacity: .5; }
+.sound-stage.is-locked .chan-btn.is-playing { animation: none; }
+
+/* ---- 监听通道按钮 ---- */
+.sound-channels {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: 100%;
+}
+.chan-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 215px;
+  padding: 10px 16px;
+  font-family: inherit;
+  text-align: left;
+  color: var(--color-text);
+  background: linear-gradient(180deg, rgba(255, 255, 255, .07), rgba(255, 255, 255, .02));
+  border: 1px solid var(--border-medium);
+  border-radius: 14px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: transform .15s ease, border-color .2s, background .2s, box-shadow .2s, opacity .2s;
+}
+.chan-btn:hover { transform: translateY(-2px); border-color: rgba(255, 255, 255, .36); }
+.chan-btn:active { transform: scale(.98); }
+.chan-btn:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.chan-icon { font-size: 22px; line-height: 1; }
+.chan-text { display: flex; flex-direction: column; gap: 2px; line-height: 1.3; }
+.chan-text b { font-size: 14px; font-weight: 700; letter-spacing: .5px; white-space: nowrap; }
+.chan-text em {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--color-neutral);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.chan-pips { display: inline-flex; gap: 4px; margin-left: auto; padding-left: 10px; }
+.chan-pips i {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--color-warning);
+  box-shadow: 0 0 8px rgba(255, 212, 94, .6);
+  transition: background .25s, box-shadow .25s;
+}
+.chan-pips i.is-used { background: rgba(255, 255, 255, .13); box-shadow: none; }
+
+.chan-orig { border-color: rgba(255, 212, 94, .34); }
+.chan-orig:hover { border-color: rgba(255, 212, 94, .68); background: rgba(255, 212, 94, .08); }
+.chan-orig.is-playing {
+  background: rgba(255, 212, 94, .15);
+  border-color: var(--color-warning);
+  animation: chanPulse 1.15s ease-in-out infinite;
+}
+@keyframes chanPulse {
+  0%, 100% { box-shadow: 0 0 16px rgba(255, 212, 94, .14); }
+  50% { box-shadow: 0 0 30px rgba(255, 212, 94, .4); }
+}
+.chan-orig.is-empty { opacity: .52; border-color: var(--border-subtle); }
+.chan-orig.is-empty:hover { transform: none; background: linear-gradient(180deg, rgba(255, 255, 255, .07), rgba(255, 255, 255, .02)); border-color: var(--border-subtle); }
+
+.chan-cons.is-on { border-color: rgba(91, 156, 255, .42); }
+.chan-cons:hover { border-color: rgba(91, 156, 255, .7); background: rgba(91, 156, 255, .09); }
+.chan-cons.is-playing {
+  background: rgba(91, 156, 255, .13);
+  border-color: var(--color-accent);
+  box-shadow: 0 0 24px rgba(91, 156, 255, .2);
+}
+.chan-led {
+  width: 9px; height: 9px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .16);
+  transition: background .2s, box-shadow .2s;
+}
+.chan-cons.is-playing .chan-led {
+  background: var(--color-success);
+  box-shadow: 0 0 10px rgba(53, 227, 155, .85);
+  animation: ledBlink 1.2s ease-in-out infinite;
+}
+@keyframes ledBlink { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
+
+/* ---- 示波器 ---- */
+.scope-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 640px;
+  border-radius: 14px;
+  overflow: hidden;
+  background:
+    radial-gradient(420px 120px at 50% 0%, rgba(91, 156, 255, .1), transparent 70%),
+    #0a0d13;
+  border: 1px solid var(--border-subtle);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .45), inset 0 14px 32px rgba(0, 0, 0, .5);
+}
+.scope-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+.scope-now {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  padding: 2px 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: var(--color-neutral);
+  background: rgba(8, 10, 16, .62);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  pointer-events: none;
+  transition: color .2s, border-color .2s;
+}
+.scope-now.is-cons { color: #8fd5ff; border-color: rgba(91, 156, 255, .42); }
+.scope-now.is-orig { color: var(--color-warning); border-color: rgba(255, 212, 94, .45); }
+
+.scope-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 18px;
+  padding: 7px 12px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #cbd6e6;
+  background: rgba(8, 10, 16, .55);
+  border-top: 1px solid rgba(255, 255, 255, .07);
+  font-variant-numeric: tabular-nums;
+}
+.scope-legend .lg { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.scope-legend .lg i { width: 18px; height: 3px; border-radius: 2px; display: inline-block; }
+.scope-legend .lg-orig i { background: linear-gradient(90deg, #ffd45e, #ffab4d); box-shadow: 0 0 8px rgba(255, 212, 94, .5); }
+.scope-legend .lg-p1 i { background: linear-gradient(90deg, #5b9cff, #7fd4ff); box-shadow: 0 0 8px rgba(91, 156, 255, .5); }
+.scope-legend .lg-p2 i { background: linear-gradient(90deg, #35e39b, #7fe8c0); box-shadow: 0 0 8px rgba(53, 227, 155, .5); }
+.scope-legend .lg b {
+  margin-left: 2px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.scope-legend .lg-p1 b { color: #8fd5ff; }
+.scope-legend .lg-p2 b { color: #7fe8c0; }
+
+/* ---- 振频面板（单人 1 张 / 双人各 1 张） ---- */
+.sound-players {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: stretch;
+  gap: 16px;
+  width: 100%;
+  max-width: 640px;
+}
+.freq-card {
+  --unit: #5b9cff;
+  --unit-line: rgba(91, 156, 255, .6);
+  --unit-soft: rgba(91, 156, 255, .16);
+  position: relative;
+  flex: 1 1 300px;
+  width: 100%;
+  max-width: 460px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 20px 16px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .06), rgba(255, 255, 255, .015));
+  border: 1px solid var(--border-subtle);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 12px 28px rgba(0, 0, 0, .26);
+  transition: opacity .25s ease, border-color .25s ease, box-shadow .25s ease, filter .25s ease;
+}
+.freq-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 16px;
+  height: 2px;
+  border-radius: 0 0 2px 2px;
+  background: linear-gradient(90deg, transparent, var(--unit), transparent);
+  opacity: .85;
+}
+.freq-card.p1 { --unit: #5b9cff; --unit-line: rgba(91, 156, 255, .6); --unit-soft: rgba(91, 156, 255, .16); }
+.freq-card.p2 { --unit: #35e39b; --unit-line: rgba(53, 227, 155, .6); --unit-soft: rgba(53, 227, 155, .16); }
+.sound-players.is-duo .freq-card { flex: 1 1 280px; max-width: 400px; padding: 14px 16px 16px; }
+
+.freq-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 22px; }
+.freq-who { font-size: 15px; font-weight: 800; letter-spacing: 1px; color: #e8eef8; white-space: nowrap; }
+.freq-who em {
+  margin-left: 6px;
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 1.5px;
+  color: var(--unit);
+}
+.freq-card.p1 .freq-who { color: var(--p1); }
+.freq-card.p2 .freq-who { color: var(--p2); }
+.freq-state {
+  padding: 2px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .5px;
+  color: var(--unit);
+  background: var(--unit-soft);
+  border: 1px solid var(--unit-line);
+  border-radius: 999px;
+  white-space: nowrap;
+  transition: color .2s, border-color .2s, background .2s;
+}
+.freq-card.is-waiting .freq-state,
+.freq-card.is-locked .freq-state {
+  color: var(--color-neutral);
+  background: rgba(255, 255, 255, .04);
+  border-color: var(--border-subtle);
+}
+
+.freq-readout {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 5px;
+  min-height: 34px;
+  font-family: var(--font-mono);
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--unit);
+  text-shadow: 0 0 18px var(--unit-soft);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.freq-readout small { font-size: 12px; font-weight: 700; color: var(--color-neutral); letter-spacing: .5px; }
+
+/* ---- 水平振频推子 ---- */
+.h-fader-row { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 2px 0; }
+.h-fader {
+  position: relative;
+  flex: 1 1 190px;
+  min-width: 120px;
+  height: 48px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .075), rgba(0, 0, 0, .34));
+  border: 1px solid var(--border-medium);
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, .55), 0 1px 0 rgba(255, 255, 255, .05);
+}
+.h-fader::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 7px;
+  bottom: 7px;
+  background: repeating-linear-gradient(to right, rgba(255, 255, 255, .16) 0 1px, transparent 1px 14px);
+  opacity: .55;
+  pointer-events: none;
+}
+/* 单人档位更细，刻度也相应加密 */
+.sound-players:not(.is-duo) .h-fader::after {
+  background: repeating-linear-gradient(to right, rgba(255, 255, 255, .16) 0 1px, transparent 1px 7px);
+}
+.h-fader-fill {
+  position: absolute;
+  left: 0;
+  top: 5px;
+  bottom: 5px;
+  width: 50%;
+  border-radius: 10px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, .02), var(--unit-soft));
+  pointer-events: none;
+}
+.h-fader-thumb {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 16px;
+  height: 38px;
+  transform: translate(-50%, -50%);
+  border-radius: 7px;
+  background: linear-gradient(180deg, #f7f9fc, #b6c0cf);
+  border: 1px solid rgba(0, 0, 0, .55);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, .55), inset 0 0 0 2px var(--unit);
+  pointer-events: none;
+}
+.fader-btn {
+  flex: 0 0 auto;
+  width: 50px;
+  height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  font-family: var(--font-main);
+  font-size: 15px;
+  line-height: 1;
+  color: var(--unit);
+  background: linear-gradient(180deg, rgba(255, 255, 255, .09), rgba(255, 255, 255, .025));
+  border: 1px solid var(--unit-line);
+  border-radius: 12px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .12);
+  transition: transform .08s ease, background .15s ease, box-shadow .15s ease, opacity .2s;
+}
+.fader-btn:hover { background: var(--unit-soft); box-shadow: 0 4px 16px rgba(0, 0, 0, .4), 0 0 16px var(--unit-soft); }
+.fader-btn:active { transform: translateY(1px) scale(.95); background: var(--unit-soft); }
+.fader-btn:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
+.freq-sub {
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--color-neutral);
+  font-variant-numeric: tabular-nums;
+}
+
+.freq-card.is-active {
+  border-color: var(--unit-line);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), 0 0 26px var(--unit-soft), 0 12px 28px rgba(0, 0, 0, .28);
+}
+.freq-card.is-waiting { opacity: .42; filter: saturate(.6); }
+.freq-card.is-locked { opacity: .55; }
+.freq-card.is-waiting .fader-btn,
+.freq-card.is-locked .fader-btn { pointer-events: none; opacity: .35; }
+
+/* ---- 结算补充 ---- */
+.sound-breakdown b { font-weight: 700; }
+.sound-reveal { margin-top: 6px; opacity: .92; }
+
+@media (max-width: 640px) {
+  .sound-channels { gap: 8px; }
+  .chan-btn { flex: 1 1 150px; min-width: 0; padding: 9px 10px; gap: 6px; }
+  .chan-icon { font-size: 18px; }
+  .chan-text b { font-size: 13px; letter-spacing: 0; }
+  .chan-text em { font-size: 11px; }
+  .chan-pips { gap: 3px; padding-left: 4px; }
+  .chan-pips i { width: 6px; height: 6px; }
+  .chan-btn:hover { transform: none; }
+  .scope-now { top: 6px; left: 8px; padding: 2px 8px; font-size: 10px; }
+  .scope-legend { gap: 4px 12px; padding: 6px 8px 8px; font-size: 11px; }
+  .sound-players { gap: 12px; }
+  .freq-card,
+  .sound-players.is-duo .freq-card { flex: 1 1 100%; max-width: 460px; padding: 12px 14px 14px; }
+  .freq-readout { font-size: 26px; }
+  .fader-btn { width: 46px; height: 46px; }
+}

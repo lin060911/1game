@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="分一把 —— 一刀把随机多边形切成面积最接近的两半">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='52' font-size='52'%3E%F0%9F%AA%9A%3C/text%3E%3C/svg%3E">
+  <title>分一把 · 来一把</title>
+  <link rel="stylesheet" href="../css/base.css">
+  <link rel="stylesheet" href="../css/common-games.css">
+  <link rel="stylesheet" href="../css/games/split.css">
+</head>
+<body>
+  <div class="title">🪚 分一把</div>
+  <div class="subtitle">Split Master</div>
+  <a class="home-link" href="../index.html">← 返回首页</a>
+
+  <div class="test-area">
+    <div id="modeSelect" class="mode-select">
+      <button class="btn btn-primary" onclick="startSolo()">🎯 单人模式</button>
+      <button class="btn btn-danger" onclick="showBoSelect()">⚔️ 双人 Battle</button>
+    </div>
+
+    <div id="boSelect" class="bo-select hidden">
+      <span class="bo-label">选择赛制</span>
+      <button class="bo-btn" data-bo="1">BO1</button>
+      <button class="bo-btn" data-bo="3">BO3</button>
+      <button class="bo-btn" data-bo="5">BO5</button>
+      <button class="bo-btn" data-bo="7">BO7</button>
+      <button class="bo-btn active" data-bo="-1">♾️ 无限</button>
+      <button class="btn btn-ghost" onclick="backToModeSelect()">← 返回</button>
+    </div>
+
+    <div id="gameContainer" class="game-container hidden">
+      <div id="roundInfo" class="round-info hidden"></div>
+
+      <div id="scoreBoard" class="score-board hidden">
+        <div class="score-item">
+          <div class="score-name p1-color">玩家1</div>
+          <div class="score-value p1-score" id="p1Score">0</div>
+        </div>
+        <div class="score-divider">:</div>
+        <div class="score-item">
+          <div class="score-name p2-color">玩家2</div>
+          <div class="score-value p2-score" id="p2Score">0</div>
+        </div>
+      </div>
+
+      <div id="flowTip" class="flow-tip">点击开始按钮进入游戏</div>
+
+      <div id="stageWrap" class="split-stage hidden">
+        <div class="canvas-container">
+          <canvas id="splitCanvas" tabindex="0" role="application"
+                  aria-label="多边形切割区：依次点选起点和终点，Tab 切换点，方向键微调，回车确定"></canvas>
+        </div>
+        <div id="canvasLegend" class="centroid-legend"></div>
+        <div id="viewTabs" class="split-view-tabs hidden">
+          <button class="view-tab active" data-player="1" onclick="setViewPlayer(1)">👤 玩家1 的切法</button>
+          <button class="view-tab" data-player="2" onclick="setViewPlayer(2)">👤 玩家2 的切法</button>
+        </div>
+      </div>
+
+      <div id="feedbackText" class="feedback-text"></div>
+      <div id="progressText" class="progress"></div>
+
+      <div class="action-bar">
+        <button id="btnStart" class="btn btn-success" onclick="startRound()">▶ 开始</button>
+        <button id="btnConfirm" class="btn btn-primary hidden" onclick="confirmCut()">✓ 确定这一刀</button>
+        <button id="btnNext" class="btn btn-warning hidden" onclick="nextRound()">▶ 下一回合</button>
+        <button id="btnBack" class="btn btn-ghost" onclick="backToModeSelect()">← 返回菜单</button>
+      </div>
+
+      <div id="resultContainer" class="result-container hidden"></div>
+    </div>
+
+    <details id="ruleTip" class="rule-card">
+      <summary>规则说明 · 越接近五五开越好</summary>
+      <div class="rule-body">
+        • <strong>目标（核心规则）</strong>：一刀把图形切成两半，<strong>越接近五五开越好</strong>。以较小一块的占比与 50% 的偏差（百分点）为误差，误差越小评价越高<br>
+        • <strong>题目</strong>：每回合随机生成一个实心、密度均匀的多边形（与「重一把」同源的点阵暗示），部分位置有深凹口<br>
+        • <strong>只能一分为二</strong>：两点之间的线段必须<strong>完全位于图形内部</strong>。若中途穿出凹口会切出 <strong>3 块以上</strong>，确定时图形会<strong>振动</strong>提示无法操作，需调整两点连线后重试<br>
+        • <strong>操作</strong>：依次点选 <strong>起点</strong> 和 <strong>终点</strong>（会自动吸附到图形边缘），只沿<strong>两点之间的线段</strong>下刀，不会有无限延长的直线；点住可拖动微调，点击已有端点可重新拖动，点击空白处重下起点。聚焦画布后可用 <kbd>←</kbd> <kbd>↑</kbd> <kbd>→</kbd> <kbd>↓</kbd> 沿边缘微调（按住 <kbd>Shift</kbd> 一次 10px），<kbd>Tab</kbd> 切换起点 / 终点，<kbd>Enter</kbd> 确定<br>
+        • <strong>结算</strong>：单人确定后先播放<strong>锯片推进 + 两半分离</strong>的切割动画，再着色标出各自面积占比<br>
+        • <strong>双人 Battle</strong>：两人<strong>共用同一张图</strong>，玩家1 先下刀并锁定（期间隐藏其切割线保证公平），再交给玩家2 在同一张图上独立下刀；双方锁定后同时结算，偏差更小者胜，可切换查看两人的切法<br>
+        • <strong>评价</strong>：≤1% <span class="text-skyblue">S+</span> | ≤2% <span class="text-orange">S</span> | ≤4% <span class="text-purple">A</span> | ≤8% <span class="text-blue">B</span> | ≤15% <span class="text-red">C</span> | ＞15% <span class="text-gray">D</span>
+      </div>
+    </details>
+  </div>
+
+  <div id="modalOverlay" class="modal-overlay hidden">
+    <div class="modal-box">
+      <div id="modalTitle" class="modal-title"></div>
+      <div id="modalBody" class="modal-body"></div>
+      <button class="btn btn-primary" onclick="closeModal()">了解</button>
+    </div>
+  </div>
+
+  <script src="../js/core.js"></script>
+  <script src="../js/manifest.js"></script>
+  <script src="../js/audio.js"></script>
+  <script src="../js/ui.js"></script>
+  <script src="../js/input.js"></script>
+  <script src="../js/geometry.js"></script>
+  <script src="../js/games/split.js"></script>
+  <script src="../js/boot.js"></script>
+</body>
+</html>
