@@ -1,9 +1,11 @@
 /* =============================================================
- * 🌈 色一把（V2）—— 用取色器调出目标颜色
- * V2 升级：评分改用 CIEDE2000 色差（更贴近人眼感知），
- *           目标色在 HSV 空间内采样并避开初始色、差值可分解为
- *           明度 / 彩度 / 色相三项、双向 Battle 也展示色块对比、
- *           色相条与色板支持键盘微调
+ * 🌈 色一把（V3）—— 用色环调出目标颜色
+ * 取色器：CIELAB 感知均匀色环 + 明度条
+ *   · 色环角度 = 色相 h，半径 = 彩度 C，明度 L 由下方滑条控制
+ *   · 色环首尾相接（红色只有一个位置），没有线性色相条 0°/360° 的接缝；
+ *     角度与半径都在感知空间里等距划分，相同拖动距离在不同色相上产生的
+ *     ΔE 基本一致，红色系不再因为 HSV 的非线性而「一像素跳一大截」
+ *   · 评分仍为 CIEDE2000；结算的 明度 / 彩度 / 色相 偏差与三个操作轴一一对应
  * ============================================================= */
 (function () {
   'use strict';
@@ -11,7 +13,7 @@
   const {
     el, hide, show, setText, setHTML, css, clamp, tip, closeModal, on,
     battleRound, soloFeedback, finalModal, bindBo, clearResult, roundText, setScores,
-    drag, grade, buzz, replayClass, createTracker, sfx,
+    drag, grade, buzz, replayClass, createTracker, sfx, dpr, localPoint,
   } = window.G;
 
   /* ---------------- 配置 ---------------- */
@@ -24,6 +26,12 @@
     [15, 'C', 'text-red'],
   ];
 
+  const WHEEL_SIZE = 220;      // 色环画布逻辑尺寸
+  const CX = WHEEL_SIZE / 2;
+  const CY = WHEEL_SIZE / 2;
+  const R = 100;               // 色环半径（外圈留 10px 给描边）
+  const HUE_OFFSET = 40;       // 屏幕 0°（正右）对应 Lab 色相 40°（正红）
+
   const tracker = createTracker('color', { format: v => Number(v).toFixed(1) });
 
   const state = {
@@ -32,30 +40,74 @@
     round: 0,
     maxRounds: 999,
     targetR: 0, targetG: 0, targetB: 0,
-    p1H: 0, p1S: 50, p1V: 80,
-    p2H: 0, p2S: 50, p2V: 80,
+    p1: { L: 62, f: 0.55, h: 40 },
+    p2: { L: 62, f: 0.55, h: 40 },
     p1Score: 0, p2Score: 0,
     roundActive: false,
     log: [],
   };
 
-  /* ---------------- 色彩工具 ---------------- */
-  function hsvToRgb(h, s, v) {
-    h = ((h % 360) + 360) % 360;
-    s = clamp(s, 0, 100) / 100;
-    v = clamp(v, 0, 100) / 100;
-    const c = v * s;
-    const hh = h / 60;
-    const x = c * (1 - Math.abs((hh % 2) - 1));
-    let r = 0, g = 0, b = 0;
-    if (hh < 1) { r = c; g = x; }
-    else if (hh < 2) { r = x; g = c; }
-    else if (hh < 3) { g = c; b = x; }
-    else if (hh < 4) { g = x; b = c; }
-    else if (hh < 5) { r = x; b = c; }
-    else { r = c; b = x; }
-    const m = v - c;
-    return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
+  const models = { 1: null, 2: null };
+
+  /* ---------------- 色彩空间：LCh ↔ sRGB ---------------- */
+  // XYZ → 线性 sRGB（标准 sRGB/D65 逆矩阵，与下方 rgbToLab 的正向矩阵互逆）
+  const LAB_INV = [
+    [3.2404542, -1.5371385, -0.4985314],
+    [-0.9692660, 1.8760108, 0.0415560],
+    [0.0556434, -0.2040259, 1.0572252],
+  ];
+
+  const srgbCompand = v => {
+    v = clamp(v, 0, 1);
+    return v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
+  };
+
+  /** LCh（L 0~100，C 彩度，h 色相角 0~360）→ 线性 sRGB（可能超出 0~1 色域） */
+  function lchToLinear(L, C, h) {
+    const hr = h * Math.PI / 180;
+    const a = C * Math.cos(hr);
+    const b = C * Math.sin(hr);
+    const fy = (L + 16) / 116;
+    const fx = fy + a / 500;
+    const fz = fy - b / 200;
+    const finv = t => { const t3 = t * t * t; return t3 > 0.008856 ? t3 : (t - 16 / 116) / 7.787; };
+    const X = 0.95047 * finv(fx);
+    const Y = finv(fy);
+    const Z = 1.08883 * finv(fz);
+    return [
+      LAB_INV[0][0] * X + LAB_INV[0][1] * Y + LAB_INV[0][2] * Z,
+      LAB_INV[1][0] * X + LAB_INV[1][1] * Y + LAB_INV[1][2] * Z,
+      LAB_INV[2][0] * X + LAB_INV[2][1] * Y + LAB_INV[2][2] * Z,
+    ];
+  }
+
+  function inGamut(L, C, h) {
+    const v = lchToLinear(L, C, h);
+    const e = 1e-4;
+    return v[0] >= -e && v[0] <= 1 + e && v[1] >= -e && v[1] <= 1 + e && v[2] >= -e && v[2] <= 1 + e;
+  }
+
+  /** 给定明度与色相，sRGB 色域内允许的最大彩度（二分查找） */
+  function maxChroma(L, h) {
+    if (L <= 0.05 || L >= 99.95) return 0;
+    let lo = 0, hi = 160;
+    for (let i = 0; i < 18; i++) {
+      const mid = (lo + hi) / 2;
+      if (inGamut(L, mid, h)) lo = mid; else hi = mid;
+    }
+    return lo;
+  }
+
+  /** LCh → sRGB（自动把彩度压到色域内） */
+  function lchToRgb(L, C, h) {
+    L = clamp(L, 0, 100);
+    C = clamp(C, 0, maxChroma(L, h));
+    const v = lchToLinear(L, C, h);
+    return [
+      Math.round(255 * srgbCompand(v[0])),
+      Math.round(255 * srgbCompand(v[1])),
+      Math.round(255 * srgbCompand(v[2])),
+    ];
   }
 
   function rgbToHex(r, g, b) {
@@ -163,6 +215,103 @@
       + `</div>`;
   }
 
+  /* ---------------- 色环逐像素渲染（离屏缓存 + 查表） ---------------- */
+  // 12-bit sRGB 编码查表，避免逐像素 Math.pow
+  const LUT_N = 4096;
+  const LUT = new Uint8Array(LUT_N + 1);
+  for (let i = 0; i <= LUT_N; i++) LUT[i] = Math.round(255 * srgbCompand(i / LUT_N));
+  const COS = new Float64Array(360);
+  const SIN = new Float64Array(360);
+  for (let i = 0; i < 360; i++) {
+    const r = i * Math.PI / 180;
+    COS[i] = Math.cos(r);
+    SIN[i] = Math.sin(r);
+  }
+
+  /** 按当前明度 L 重建色环位图：屏幕角度 s → Lab 色相 (s + HUE_OFFSET)，半径 → 彩度比例 */
+  function buildWheelCache(m, L) {
+    const mc = new Float32Array(360);
+    for (let i = 0; i < 360; i++) mc[i] = maxChroma(L, i);
+
+    const img = m.cacheCtx.createImageData(WHEEL_SIZE, WHEEL_SIZE);
+    const data = img.data;
+    const fy = (L + 16) / 116;
+    const fy3 = fy * fy * fy;
+    const Y = fy3 > 0.008856 ? fy3 : (fy - 16 / 116) / 7.787;
+    let idx = 0;
+
+    for (let py = 0; py < WHEEL_SIZE; py++) {
+      const dy = py + 0.5 - CY;
+      for (let px = 0; px < WHEEL_SIZE; px++, idx += 4) {
+        const dx = px + 0.5 - CX;
+        const r = Math.sqrt(dx * dx + dy * dy);
+        if (r > R + 0.5) continue;                       // 圆外保持透明
+
+        let sdeg = Math.atan2(dy, dx) * 180 / Math.PI;
+        if (sdeg < 0) sdeg += 360;
+        const hi = Math.round(sdeg) % 360;
+        const h = (hi + HUE_OFFSET) % 360;
+        const C = Math.min(r / R, 1) * mc[h];
+        const a = C * COS[h];
+        const b = C * SIN[h];
+
+        const fx = fy + a / 500;
+        const fz = fy - b / 200;
+        const fx3 = fx * fx * fx;
+        const fz3 = fz * fz * fz;
+        const X = 0.95047 * (fx3 > 0.008856 ? fx3 : (fx - 16 / 116) / 7.787);
+        const Z = 1.08883 * (fz3 > 0.008856 ? fz3 : (fz - 16 / 116) / 7.787);
+
+        const rl = LAB_INV[0][0] * X + LAB_INV[0][1] * Y + LAB_INV[0][2] * Z;
+        const gl = LAB_INV[1][0] * X + LAB_INV[1][1] * Y + LAB_INV[1][2] * Z;
+        const bl = LAB_INV[2][0] * X + LAB_INV[2][1] * Y + LAB_INV[2][2] * Z;
+
+        data[idx] = LUT[Math.round(clamp(rl, 0, 1) * LUT_N)];
+        data[idx + 1] = LUT[Math.round(clamp(gl, 0, 1) * LUT_N)];
+        data[idx + 2] = LUT[Math.round(clamp(bl, 0, 1) * LUT_N)];
+        data[idx + 3] = Math.round(clamp(R - r + 0.5, 0, 1) * 255);  // 边缘抗锯齿
+      }
+    }
+    m.cacheCtx.putImageData(img, 0, 0);
+    m.cacheL = L;
+  }
+
+  function drawWheel(p) {
+    const m = models[p];
+    if (!m || !m.ctx || !m.cacheCtx) return;
+    const L = getP(p).L;
+    if (m.cacheL === null || Math.abs(m.cacheL - L) > 0.02) buildWheelCache(m, L);
+
+    const ctx = m.ctx;
+    ctx.clearRect(0, 0, WHEEL_SIZE, WHEEL_SIZE);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(m.cache, 0, 0, WHEEL_SIZE, WHEEL_SIZE);
+
+    // 外圈描边
+    ctx.beginPath();
+    ctx.arc(CX, CY, R + 0.75, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
+  // 明度连续拖动时，色环每帧最多重绘一次
+  const raf = window.requestAnimationFrame
+    ? window.requestAnimationFrame.bind(window)
+    : fn => setTimeout(fn, 16);
+  let wheelRaf = 0;
+  const wheelDirty = { 1: false, 2: false };
+  function scheduleWheel(p) {
+    wheelDirty[p] = true;
+    if (wheelRaf) return;
+    wheelRaf = raf(() => {
+      wheelRaf = 0;
+      [1, 2].forEach(k => {
+        if (wheelDirty[k]) { wheelDirty[k] = false; drawWheel(k); }
+      });
+    });
+  }
+
   /* ---------------- 界面切换 ---------------- */
   function showGame() {
     hide('modeSelect', 'boSelect', 'ruleTip');
@@ -215,6 +364,10 @@
     state.log = [];
     tracker.reset();
     setScores(0, 0);
+    models[1] = null;
+    models[2] = null;
+    wheelDirty[1] = false;
+    wheelDirty[2] = false;
     buildPlayers(count);
   }
 
@@ -227,33 +380,47 @@
     setScores(0, 0);
   }
 
-  /* ---------------- 玩家状态读写 ---------------- */
-  const getH = p => (p === 1 ? state.p1H : state.p2H);
-  const getS = p => (p === 1 ? state.p1S : state.p2S);
-  const getV = p => (p === 1 ? state.p1V : state.p2V);
-  function setHSV(p, h, s, v) {
-    h = ((h % 360) + 360) % 360;
-    s = clamp(s, 0, 100);
-    v = clamp(v, 0, 100);
-    if (p === 1) { state.p1H = h; state.p1S = s; state.p1V = v; }
-    else { state.p2H = h; state.p2S = s; state.p2V = v; }
+  /* ---------------- 玩家颜色读写 ---------------- */
+  // 每个玩家的颜色存为 { L, f, h }：
+  //   L 明度（0~100）、h 色相（Lab 色相角）、f 彩度比例（0~1，占该色相在 sRGB 中最大彩度的比例）
+  // 用比例而非绝对彩度，是为了拖动明度条经过极暗 / 极亮端时不会把彩度永久压成 0，
+  // 来回拖动可以还原出原来的鲜艳度。
+  const getP = p => (p === 1 ? state.p1 : state.p2);
+
+  function setColor(p, L, f, h) {
+    const s = getP(p);
+    s.L = clamp(L, 0, 100);
+    s.h = ((h % 360) + 360) % 360;
+    s.f = clamp(f, 0, 1);
   }
-  const playerRgb = p => hsvToRgb(getH(p), getS(p), getV(p));
+
+  const chromaOf = s => s.f * maxChroma(s.L, s.h);
+
+  const playerRgb = p => {
+    const s = getP(p);
+    return lchToRgb(s.L, chromaOf(s), s.h);
+  };
 
   function randomStart(p) {
-    setHSV(p, Math.random() * 360, 25 + Math.random() * 57, 55 + Math.random() * 40);
+    const L = 40 + Math.random() * 38;                  // 40~78
+    const h = Math.random() * 360;
+    const f = 0.35 + Math.random() * 0.5;               // 该色相最大彩度的 35%~85%
+    setColor(p, L, f, h);
   }
 
   /**
-   * 目标色：在 HSV 空间采样（避免过灰、过暗的难色），
-   * 并尽量远离两位玩家的初始色，避免「开局就蒙对」
+   * 目标色：在 LCh 空间采样（明度适中、彩度不低于该色相最大值的 35%，
+   * 避开过灰、过暗的难色），并尽量远离两位玩家的初始色，避免「开局就蒙对」
    */
   function pickTarget() {
     const starts = [playerRgb(1), playerRgb(2)];
     let best = null;
     let bestMin = -1;
     for (let i = 0; i < 16; i++) {
-      const rgb = hsvToRgb(Math.random() * 360, 30 + Math.random() * 65, 40 + Math.random() * 60);
+      const L = 32 + Math.random() * 50;                // 32~82
+      const h = Math.random() * 360;
+      const C = (0.35 + Math.random() * 0.6) * maxChroma(L, h);
+      const rgb = lchToRgb(L, C, h);
       let minD = Infinity;
       starts.forEach(s => {
         const d = deltaE(rgb, s).dE;
@@ -262,7 +429,28 @@
       if (minD > bestMin) { bestMin = minD; best = rgb; }
       if (minD >= 12) break;
     }
-    return best || hsvToRgb(Math.random() * 360, 70, 85);
+    return best || lchToRgb(62, 45, 40);
+  }
+
+  function initWheel(p) {
+    const canvas = el(`wheel_p${p}`);
+    models[p] = null;
+    if (!canvas || !canvas.getContext) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const ratio = dpr();
+    canvas.width = Math.round(WHEEL_SIZE * ratio);
+    canvas.height = Math.round(WHEEL_SIZE * ratio);
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+
+    const cache = document.createElement('canvas');
+    cache.width = WHEEL_SIZE;
+    cache.height = WHEEL_SIZE;
+    const cacheCtx = cache.getContext ? cache.getContext('2d') : null;
+    if (!cacheCtx || !cacheCtx.createImageData) return;
+
+    models[p] = { canvas, ctx, cache, cacheCtx, cacheL: null };
   }
 
   function buildPlayers(count) {
@@ -279,115 +467,141 @@
         <div class="player-name ${cls}">${count === 1 ? '🌈 你的调色盘' : `玩家 ${p}`}</div>
         <div class="color-preview" id="preview_p${p}"></div>
         <div class="picker-wrap">
-          <div class="hue-bar" id="hueBar_p${p}" tabindex="0" role="slider"
-               aria-label="色相（左右方向键微调）" aria-valuemin="0" aria-valuemax="359">
-            <div class="hue-thumb" id="hueThumb_p${p}"></div>
+          <div class="wheel-wrap">
+            <canvas class="color-wheel" id="wheel_p${p}" tabindex="0" role="slider"
+                    aria-label="色环：角度选色相，离圆心距离选彩度（方向键微调）"></canvas>
+            <div class="wheel-thumb" id="wheelThumb_p${p}"></div>
           </div>
-          <div class="sv-canvas" id="svCanvas_p${p}" tabindex="0"
-               aria-label="饱和度与明度（方向键微调）">
-            <div class="sv-overlay-white"></div>
-            <div class="sv-overlay-black"></div>
-            <div class="sv-thumb" id="svThumb_p${p}"></div>
+          <div class="light-bar" id="lightBar_p${p}" tabindex="0" role="slider"
+               aria-label="明度（方向键微调）" aria-valuemin="0" aria-valuemax="100">
+            <div class="light-thumb" id="lightThumb_p${p}"></div>
           </div>
-          <div class="hue-label" id="hueLabel_p${p}">H:0° S:50% V:80%</div>
+          <div class="hue-label" id="hueLabel_p${p}">L 62 · C 40 · H 40°</div>
         </div>`;
       area.appendChild(wrap);
+      initWheel(p);
       bindPicker(p);
       updatePreview(p);
     }
   }
 
   function updatePreview(p) {
-    const [r, g, b] = playerRgb(p);
-    const hex = rgbToHex(r, g, b);
-    css(`preview_p${p}`, 'backgroundColor', hex);
-    setText(`hueLabel_p${p}`, `H:${Math.round(getH(p))}° S:${Math.round(getS(p))}% V:${Math.round(getV(p))}%`);
+    const s = getP(p);
+    const mc = maxChroma(s.L, s.h);
+    const C = s.f * mc;
+    const rgb = lchToRgb(s.L, C, s.h);
+    css(`preview_p${p}`, 'backgroundColor', rgbToHex(rgb[0], rgb[1], rgb[2]));
+    setText(`hueLabel_p${p}`, `L ${Math.round(s.L)} · C ${Math.round(C)} · H ${Math.round(s.h)}°`);
 
-    const bar = el(`hueBar_p${p}`);
+    // 色环手柄：角度 = 色相，半径 = 彩度比例
+    const frac = mc > 0.5 ? clamp(s.f, 0, 1) : 0;
+    const hr = (s.h - HUE_OFFSET) * Math.PI / 180;
+    const thumb = el(`wheelThumb_p${p}`);
+    if (thumb) {
+      thumb.style.left = ((CX + Math.cos(hr) * R * frac) / WHEEL_SIZE * 100) + '%';
+      thumb.style.top = ((CY + Math.sin(hr) * R * frac) / WHEEL_SIZE * 100) + '%';
+    }
+
+    // 明度条：按当前色相与彩度比例，取 0~100 明度的实际颜色做渐变
+    const bar = el(`lightBar_p${p}`);
     if (bar) {
-      const w = bar.getBoundingClientRect().width || 1;
-      css(`hueThumb_p${p}`, 'left', (clamp(getH(p), 0, 360) / 360 * w) + 'px');
-      css(`hueThumb_p${p}`, 'backgroundColor', rgbToHex(...hsvToRgb(getH(p), 96, 100)));
-      bar.setAttribute('aria-valuenow', Math.round(getH(p)));
+      const stops = [];
+      for (let i = 0; i <= 10; i++) {
+        const L = i * 10;
+        const c = lchToRgb(L, s.f * maxChroma(L, s.h), s.h);
+        stops.push(`${rgbToHex(c[0], c[1], c[2])} ${i * 10}%`);
+      }
+      bar.style.background = `linear-gradient(to right, ${stops.join(', ')})`;
+      bar.setAttribute('aria-valuenow', Math.round(s.L));
+    }
+    const lightThumb = el(`lightThumb_p${p}`);
+    if (lightThumb) lightThumb.style.left = (s.L / 100 * 100) + '%';
+
+    const wheel = el(`wheel_p${p}`);
+    if (wheel) {
+      wheel.setAttribute('aria-valuetext', `色相 ${Math.round(s.h)} 度，彩度 ${Math.round(C)}，明度 ${Math.round(s.L)}`);
     }
 
-    const sv = el(`svCanvas_p${p}`);
-    if (sv) {
-      const rect = sv.getBoundingClientRect();
-      const w = rect.width || 1;
-      const h = rect.height || 1;
-      css(`svThumb_p${p}`, 'left', (clamp(getS(p), 0, 100) / 100 * w) + 'px');
-      css(`svThumb_p${p}`, 'top', ((100 - clamp(getV(p), 0, 100)) / 100 * h) + 'px');
-      css(`svCanvas_p${p}`, 'backgroundColor', rgbToHex(...hsvToRgb(getH(p), 100, 100)));
-      sv.setAttribute('aria-valuetext', `饱和度 ${Math.round(getS(p))}%，明度 ${Math.round(getV(p))}%`);
-    }
+    scheduleWheel(p);
   }
 
   function bindPicker(p) {
-    const hueBar = el(`hueBar_p${p}`);
-    const svBox = el(`svCanvas_p${p}`);
-    if (!hueBar || !svBox) return;
+    const wheel = el(`wheel_p${p}`);
+    const bar = el(`lightBar_p${p}`);
+    if (!wheel || !bar) return;
 
-    const pickHue = e => {
-      const rect = hueBar.getBoundingClientRect();
-      const w = rect.width || 1;
-      const ratio = clamp((e.clientX - rect.left) / w, 0, 1);
-      setHSV(p, ratio * 360, getS(p), getV(p));
+    const pickWheel = e => {
+      const s = getP(p);
+      const pt = localPoint(wheel, e, WHEEL_SIZE);
+      const dx = pt.x - CX;
+      const dy = pt.y - CY;
+      const r = Math.hypot(dx, dy);
+      if (r < 1) {
+        setColor(p, s.L, 0, s.h);                       // 圆心：无彩色，保留色相
+      } else {
+        const sdeg = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360;
+        const h = (sdeg + HUE_OFFSET) % 360;
+        setColor(p, s.L, clamp(r / R, 0, 1), h);
+      }
       updatePreview(p);
     };
-    const pickSV = e => {
-      const rect = svBox.getBoundingClientRect();
-      const w = rect.width || 1;
-      const h = rect.height || 1;
-      const s = clamp((e.clientX - rect.left) / w, 0, 1) * 100;
-      const v = clamp(1 - (e.clientY - rect.top) / h, 0, 1) * 100;
-      setHSV(p, getH(p), s, v);
+    const pickLight = e => {
+      const rect = bar.getBoundingClientRect();
+      const ratio = clamp((e.clientX - rect.left) / (rect.width || 1), 0, 1);
+      const s = getP(p);
+      setColor(p, ratio * 100, s.f, s.h);               // 明度变化时保留彩度比例
       updatePreview(p);
     };
 
     // 指针捕获：拖动时不会因移出元素而“断线”，也不会重复绑定 document 监听
-    drag(hueBar, {
+    drag(wheel, {
       start: e => {
         if (!state.roundActive) return false;
-        pickHue(e);
+        pickWheel(e);
         sfx.tick();
         return true;
       },
-      move: pickHue,
+      move: pickWheel,
     });
-    drag(svBox, {
+    drag(bar, {
       start: e => {
         if (!state.roundActive) return false;
-        pickSV(e);
+        pickLight(e);
         sfx.tick();
         return true;
       },
-      move: pickSV,
+      move: pickLight,
     });
 
-    // 键盘微调：色相条 ← → ±1°（Shift ±5°）
-    on(hueBar, 'keydown', e => {
+    // 键盘：色环 ← → 色相 ±1°、↑ ↓ 彩度 ±1；明度条 ← → / ↑ ↓ 明度 ±1（Shift ×5）
+    on(wheel, 'keydown', e => {
       if (!state.roundActive) return;
       const step = e.shiftKey ? 5 : 1;
+      const s = getP(p);
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault();
-        setHSV(p, getH(p) + (e.key === 'ArrowRight' ? step : -step), getS(p), getV(p));
+        setColor(p, s.L, s.f, s.h + (e.key === 'ArrowRight' ? step : -step));
+        updatePreview(p);
+        sfx.tick();
+      } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        // 彩度按绝对值 ±step，再换算回占最大彩度的比例
+        const fStep = step / Math.max(maxChroma(s.L, s.h), 1);
+        setColor(p, s.L, s.f + (e.key === 'ArrowUp' ? fStep : -fStep), s.h);
         updatePreview(p);
         sfx.tick();
       }
     });
-    // 色板：← → 调饱和度，↑ ↓ 调明度
-    on(svBox, 'keydown', e => {
+    on(bar, 'keydown', e => {
       if (!state.roundActive) return;
       const step = e.shiftKey ? 5 : 1;
-      let s = getS(p), v = getV(p);
-      if (e.key === 'ArrowLeft') s -= step;
-      else if (e.key === 'ArrowRight') s += step;
-      else if (e.key === 'ArrowUp') v += step;
-      else if (e.key === 'ArrowDown') v -= step;
+      const s = getP(p);
+      let L = s.L;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') L -= step;
+      else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') L += step;
       else return;
       e.preventDefault();
-      setHSV(p, getH(p), s, v);
+      setColor(p, L, s.f, s.h);
       updatePreview(p);
       sfx.tick();
     });
@@ -429,7 +643,7 @@
     show('btnConfirm');
 
     if (state.mode === 'solo') {
-      tip('🌈 目标颜色已生成！拖动色相条与色板调配，接近后点「确定」');
+      tip('🌈 目标颜色已生成！在色环上选色相与彩度，再用明度条调整明暗');
       setText('progressText', `第 ${state.round} 回合`);
     } else {
       tip('🌈 目标颜色已生成！两名玩家分别调配，准备好后点「确定」');
@@ -519,10 +733,10 @@
     show('btnStart');
   }
 
-  // 窗口尺寸变化时校正滑块位置
+  // 窗口尺寸变化时校正手柄位置（百分比定位，这里只重绘色环）
   window.addEventListener('resize', () => {
-    updatePreview(1);
-    if (state.mode === 'battle') updatePreview(2);
+    scheduleWheel(1);
+    if (state.mode === 'battle') scheduleWheel(2);
   });
 
   /* ---------------- 对外暴露 ---------------- */

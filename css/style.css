@@ -611,24 +611,44 @@ canvas {
 .player-name.p2 { color: var(--p2); }
 .color-preview { width: 104px; height: 104px; transition: background-color .04s linear; }
 
-.picker-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 240px; max-width: 100%; }
-.hue-bar {
+.picker-wrap { display: flex; flex-direction: column; align-items: center; gap: 12px; width: 240px; max-width: 100%; }
+.wheel-wrap { position: relative; width: 220px; max-width: 100%; touch-action: none; }
+.color-wheel {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  cursor: crosshair;
+  touch-action: none;
+  filter: drop-shadow(0 6px 16px rgba(0, 0, 0, .45));
+}
+.wheel-thumb {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1.5px rgba(0, 0, 0, .6), 0 0 10px rgba(0, 0, 0, .55);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.light-bar {
   position: relative;
   width: 100%;
-  height: 18px;
-  border-radius: 9px;
+  height: 16px;
+  border-radius: 8px;
   cursor: pointer;
   touch-action: none;
   border: 1px solid rgba(255, 255, 255, .2);
-  background: linear-gradient(to right,
-    #ff0000 0%, #ffff00 17%, #00ff00 33%,
-    #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%);
+  background: linear-gradient(to right, #000, #fff);
 }
-.hue-thumb {
+.light-thumb {
   position: absolute;
   top: -4px;
   width: 10px;
-  height: 26px;
+  height: 24px;
   border-radius: 5px;
   border: 2px solid #fff;
   background: rgba(255, 255, 255, .35);
@@ -636,32 +656,8 @@ canvas {
   transform: translateX(-5px);
   pointer-events: none;
 }
-.sv-canvas {
-  position: relative;
-  width: 240px;
-  max-width: 100%;
-  height: 160px;
-  border-radius: var(--radius-sm);
-  border: 1px solid rgba(255, 255, 255, .2);
-  cursor: crosshair;
-  overflow: hidden;
-  touch-action: none;
-  background: #f00;
-}
-.sv-overlay-white { position: absolute; inset: 0; background: linear-gradient(to right, #fff, rgba(255, 255, 255, 0)); }
-.sv-overlay-black { position: absolute; inset: 0; background: linear-gradient(to top, #000, rgba(0, 0, 0, 0)); }
-.sv-thumb {
-  position: absolute;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  border: 2px solid #fff;
-  box-shadow: 0 0 6px rgba(0, 0, 0, .6);
-  transform: translate(-7px, -7px);
-  pointer-events: none;
-}
-.hue-bar:focus-visible,
-.sv-canvas:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 4px; }
+.color-wheel:focus-visible,
+.light-bar:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 4px; }
 .hue-label { font-size: 12px; font-family: var(--font-mono); color: var(--color-neutral); }
 
 /* ---------------- 梯一把：梯子 ---------------- */
@@ -967,7 +963,6 @@ canvas {
   .cups-area, .protractor-area, .players-area, .ladder-area { gap: 16px; }
   .player-panel, .ladder-wrapper { min-width: 0; width: 100%; padding: 14px; }
   .picker-wrap { width: 100%; }
-  .sv-canvas { width: 100%; }
   .status-dot { width: 120px; height: 120px; }
   .target-swatch { width: 104px; height: 104px; }
   .compare-area { gap: 16px; }
